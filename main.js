@@ -391,11 +391,98 @@
 
   /* ── project visuals ───────────────────────────────────────────────── */
 
-  // Game2Learn: a "document" of tiles that flips into a playful grid wave
+  // EfficientDM: 28-step shifted sigma schedule, low-res early steps, switch to full res
+  (function steps() {
+    const box = $(".visual-steps");
+    if (!box) return;
+    const N = 28;
+    const K = 11; // switch point
+    const shift = 3;
+    const wrap = document.createElement("div");
+    wrap.className = "steps";
+    for (let i = 0; i < N; i++) {
+      const t = 1 - i / N;
+      const sigma = (shift * t) / (1 + (shift - 1) * t);
+      const b = document.createElement("span");
+      b.className = "bar " + (i < K ? "lo" : "hi");
+      b.style.setProperty("--h", (8 + sigma * 92).toFixed(1));
+      b.style.setProperty("--i", i);
+      wrap.appendChild(b);
+    }
+    const sw = document.createElement("span");
+    sw.className = "switch";
+    sw.style.left = `${(K / N) * 100}%`;
+    sw.innerHTML = '<span class="mono lbl lbl-lo">512 px</span><span class="mono lbl lbl-hi">→ 1024 px</span>';
+    wrap.appendChild(sw);
+    const ph = document.createElement("span");
+    ph.className = "playhead";
+    wrap.appendChild(ph);
+    box.appendChild(wrap);
+    const cap = document.createElement("span");
+    cap.className = "vg-label mono";
+    cap.textContent = "sigma schedule · resolution switch";
+    box.appendChild(cap);
+  })();
+
+  // Rice Quant Fund: a live limit order book (fixed-point ticks)
+  (function book() {
+    const box = $(".visual-book");
+    if (!box) return;
+    const LEVELS = 4;
+    const TICK = 25; // price in hundredths
+    let mid = 10125;
+    const el = document.createElement("div");
+    el.className = "book";
+    const rows = [];
+    const mk = (cls) => {
+      const r = document.createElement("div");
+      r.className = "lvl " + cls;
+      r.innerHTML = '<span class="px"></span><span class="bar-w"><span class="fill"></span></span><span class="qty"></span>';
+      el.appendChild(r);
+      rows.push(r);
+      return r;
+    };
+    for (let i = 0; i < LEVELS; i++) mk("ask");
+    const spread = document.createElement("div");
+    spread.className = "spread mono";
+    el.appendChild(spread);
+    for (let i = 0; i < LEVELS; i++) mk("bid");
+    box.appendChild(el);
+
+    const qty = rows.map(() => 200 + Math.random() * 800);
+    const fmt = (c) => (c / 100).toFixed(2);
+
+    function update() {
+      if (Math.random() < 0.25) mid += Math.random() < 0.5 ? -TICK : TICK;
+      rows.forEach((r, i) => {
+        qty[i] = clamp(qty[i] + (Math.random() - 0.5) * 260, 60, 1000);
+        const isAsk = i < LEVELS;
+        const depth = isAsk ? LEVELS - i : i - LEVELS + 1;
+        const price = isAsk ? mid + depth * TICK : mid - (depth - 1) * TICK;
+        $(".px", r).textContent = fmt(price);
+        $(".qty", r).textContent = Math.round(qty[i]);
+        $(".fill", r).style.width = `${(qty[i] / 10).toFixed(1)}%`;
+      });
+      spread.textContent = `spread ${fmt(TICK)} · mid ${fmt(mid + TICK / 2)}`;
+    }
+    update();
+
+    let iv = 0;
+    new IntersectionObserver(([e]) => {
+      const should = e.isIntersecting && !reduced();
+      if (should && !iv) iv = setInterval(update, 650);
+      else if (!should && iv) {
+        clearInterval(iv);
+        iv = 0;
+      }
+    }).observe(box);
+  })();
+
+  // FEAT: a test suite collapsing to a greedy set cover
   const grid = $(".visual-grid");
   if (grid) {
-    const cols = 8;
-    const rows = 6;
+    const cols = 10;
+    const rows = 4;
     const tiles = document.createElement("div");
     tiles.className = "tiles";
     tiles.style.setProperty("--cols", cols);
@@ -410,66 +497,9 @@
     grid.appendChild(tiles);
     const label = document.createElement("span");
     label.className = "vg-label mono";
-    label.textContent = "document → game";
+    label.textContent = "test suite → greedy cover";
     grid.appendChild(label);
   }
-
-  // Datathon chart: stagger scatter dots
-  $$(".chart-dots circle").forEach((c, i) => c.style.setProperty("--n", i));
-  const chartIO = new IntersectionObserver(
-    (entries) =>
-      entries.forEach((e) => {
-        if (e.isIntersecting) {
-          e.target.classList.add("is-in");
-          chartIO.unobserve(e.target);
-        }
-      }),
-    { threshold: 0.4 }
-  );
-  $$(".visual-chart").forEach((el) => chartIO.observe(el));
-
-  // EMG: live multi-channel signal
-  (function emg() {
-    const box = $(".visual-wave");
-    if (!box) return;
-    const paths = $$(".wave", box);
-    const N = 140;
-    const W = 320;
-    const H = 136;
-    let on = false;
-    let raf = 0;
-
-    function frame(now) {
-      const t = now / 1000;
-      paths.forEach((p, k) => {
-        const base = H * (0.3 + k * 0.22);
-        let d = "";
-        for (let i = 0; i <= N; i++) {
-          const x = (i / N) * W;
-          const env =
-            Math.pow(Math.max(0, Math.sin(i * 0.045 - t * 1.4 + k * 1.7)), 6) * 1.0 +
-            Math.pow(Math.max(0, Math.sin(i * 0.021 + t * 0.9 + k)), 10) * 0.7;
-          const hf = Math.sin(i * 2.3 + t * 30 + k * 4) * 0.6 + Math.sin(i * 3.7 - t * 22 + k) * 0.4;
-          const y = base + hf * (2 + env * 22);
-          d += (i ? "L" : "M") + x.toFixed(1) + " " + y.toFixed(1);
-        }
-        p.setAttribute("d", d);
-      });
-      if (on) raf = requestAnimationFrame(frame);
-    }
-
-    frame(2000);
-    new IntersectionObserver(([e]) => {
-      const should = e.isIntersecting && !reduced();
-      if (should && !on) {
-        on = true;
-        raf = requestAnimationFrame(frame);
-      } else if (!should && on) {
-        on = false;
-        cancelAnimationFrame(raf);
-      }
-    }).observe(box);
-  })();
 
   /* ── cards: 3D tilt + spotlight ────────────────────────────────────── */
 
@@ -674,9 +704,9 @@
 
   const commands = [
     { group: "Navigate", label: "About", icon: "01", run: go("about"), k: "bio intro" },
-    { group: "Navigate", label: "Selected work", icon: "02", run: go("work"), k: "projects game2learn datathon emg" },
-    { group: "Navigate", label: "Experience", icon: "03", run: go("experience"), k: "research lenovo beihang jobs" },
-    { group: "Navigate", label: "Education", icon: "04", run: go("education"), k: "rice school rdfz" },
+    { group: "Navigate", label: "Selected projects", icon: "02", run: go("work"), k: "projects efficientdm diffusion quant order book feat testing" },
+    { group: "Navigate", label: "Experience", icon: "03", run: go("experience"), k: "research wishee md anderson pathology lenovo jobs internship" },
+    { group: "Navigate", label: "Education", icon: "04", run: go("education"), k: "rice school gpa honors awards coursework" },
     { group: "Navigate", label: "Contact", icon: "05", run: go("contact"), k: "email reach" },
     { group: "Actions", label: "Copy email address", icon: "@", hint: "yl328@rice.edu", run: copyEmail, k: "mail" },
     { group: "Actions", label: "Toggle light / dark theme", icon: "◐", run: () => toggleTheme(), k: "dark light mode colour color" },
